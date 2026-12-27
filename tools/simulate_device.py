@@ -24,6 +24,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from backend.envfile import load_env  # noqa: E402
+from backend.net import _SSL  # noqa: E402  (works on Macs too)
 
 DRY_RAW, WET_RAW = 3500, 1400          # same calibration as the ESP32
 WET_PER_SECOND = 1.2                   # % gained per second of watering
@@ -40,7 +41,7 @@ def post(url, key, payload):
         headers["x-device-key"] = key
     req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=15) as r:
+        with urllib.request.urlopen(req, timeout=15, context=_SSL) as r:
             return r.status, json.loads(r.read().decode())
     except urllib.error.HTTPError as e:
         text = e.read().decode()
