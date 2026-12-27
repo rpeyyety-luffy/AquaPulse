@@ -32,21 +32,37 @@ def git(*args):
     return subprocess.run(["git"] + list(args), capture_output=True, text=True, errors="replace").stdout
 
 
+def env_values():
+    """Your real secret values from .env (any key format, new or old)."""
+    values = []
+    if os.path.exists(".env"):
+        for line in open(".env", encoding="utf-8", errors="replace"):
+            if "=" in line and not line.lstrip().startswith("#"):
+                name, value = line.split("=", 1)
+                value = value.strip().strip("\"'")
+                if len(value) >= 8 and any(w in name for w in ("KEY", "PIN", "SALT", "SECRET", "PASSWORD")):
+                    values.append((name.strip(), value))
+    return values
+
+
 def main():
     files = [f for f in git("ls-files", "--cached", "--others", "--exclude-standard").splitlines()
              if f and f not in SELF and os.path.isfile(f)]
     problems = []
+    secrets = env_values()
     for f in files:
         if f.endswith((".png", ".jpg", ".ico")):
             continue
         with open(f, encoding="utf-8", errors="replace") as fh:
             text = fh.read()
+        problems += ["%s: contains your real %s from .env" % (f, name) for name, value in secrets if value in text]
         pats = PATTERNS + (FIRMWARE_PATTERNS if f.startswith("firmware/") else [])
         problems += ["%s: %s" % (f, what) for pattern, what in pats if re.search(pattern, text)]
 
     history = git("log", "-p", "--all", "--", ".", ":(exclude)tools/check_secrets.js",
                   ":(exclude)tools/check_secrets.py", ":(exclude)irrigation_dataset.csv")
     problems += ["git history: %s" % what for pattern, what in PATTERNS[:4] if re.search(pattern, history)]
+    problems += ["git history: contains your real %s from .env" % name for name, value in secrets if value in history]
 
     tracked = set(git("ls-files").splitlines())
     for f in MUST_IGNORE:
