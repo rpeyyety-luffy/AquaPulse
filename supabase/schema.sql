@@ -76,6 +76,14 @@ alter table public.attempts  enable row level security;
 revoke all on public.readings, public.decisions, public.waterings, public.commands, public.attempts
   from anon, authenticated;
 
+-- Our server's SECRET key uses the service_role. Give it the rights it needs
+-- explicitly, so this works even when "Grant API access to new tables
+-- automatically" was left OFF when the project was created.
+grant usage on schema public to service_role;
+grant select, insert, update, delete
+  on public.readings, public.decisions, public.waterings, public.commands, public.attempts
+  to service_role;
+
 -- Optional cleanup you can run now and then to stay well inside the free tier:
 -- delete from public.readings where created_at < now() - interval '30 days';
 -- delete from public.attempts where created_at < now() - interval '2 days';
