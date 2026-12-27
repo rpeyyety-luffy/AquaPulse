@@ -4,7 +4,7 @@ ESP32 (MicroPython) + soil sensors + one pump with three valves, a Vercel websit
 checks the weather and an AI model before watering, a live dashboard / phone app, and
 "Talk to your plant". Everything uses free services.
 
-**Live site:** https://aquapulse-phi.vercel.app (add `?demo=1` for DEMO MODE)
+**Live site:** https://aquapulse-omega.vercel.app (add `?demo=1` for DEMO MODE)
 
 ## Start here
 

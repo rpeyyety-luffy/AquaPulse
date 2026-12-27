@@ -15,7 +15,7 @@ WIFI_SSID = "your-hotspot-name"
 WIFI_PASSWORD = "your-hotspot-password"
 
 # ---------- Server ----------
-SERVER_URL = "https://aquapulse-phi.vercel.app/api/reading"
+SERVER_URL = "https://aquapulse-omega.vercel.app/api/reading"
 DEVICE_KEY = "same-value-as-DEVICE_KEY-in-Vercel"
 HTTP_TIMEOUT_S = 10
 

@@ -5,7 +5,7 @@ tested before the hardware is ready.
     Terminal 2:  python3 tools/simulate_device.py
 
 Options:
-    --url https://aquapulse-phi.vercel.app/api/reading   (default: http://localhost:3000/api/reading)
+    --url https://aquapulse-omega.vercel.app/api/reading   (default: http://localhost:3000/api/reading)
     --ticks 12      number of readings          --delay 1    seconds between readings
     --key ABC       device key (default: DEVICE_KEY from .env)
     --fault 2       make plant 2's sensor read 4095 (unplugged) to test "check sensor"

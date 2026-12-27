@@ -73,7 +73,7 @@ You should hear: relay 1, relay 2, relay 3 click once each, then relay 1 + relay
 1. Phone hotspot ON. `TEST_MODE = True` in `config.py`.
 2. In Thonny open `main.py` from the device → **Run**.
 3. Watch the Thonny log: `WiFi: connected` → `soil %: [...]` → `server plant 1 R… - …`.
-4. Open **aquapulse-phi.vercel.app** (LIVE mode, not DEMO). Within about 1 minute:
+4. Open **aquapulse-omega.vercel.app** (LIVE mode, not DEMO). Within about 1 minute:
    - the "ESP32 in TEST_MODE" banner appears
    - 3 plant cards show **real** moisture, the rule and the reason
 5. Push one probe into **dry soil** and one into **wet soil**: the numbers and decisions change

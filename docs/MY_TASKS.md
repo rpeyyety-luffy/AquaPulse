@@ -8,19 +8,17 @@ Time needed: about 45 minutes.
 
 ---
 
-## 1. Look at the work, then push the branch (5 min)
+## 1. How to update the website (every time)
 
-The work is on the branch `feature/aquapulse-full-build`, one commit per stage. Nothing has been pushed.
+The code lives at **github.com/rpeyyety-luffy/AquaPulse** (branch `main`). Vercel
+deploys every push to **aquapulse-omega.vercel.app** automatically. No pull requests.
 
 ```sh
-git log --oneline main..feature/aquapulse-full-build   # see the 6 commits
-python3 tools/run_all_checks.py                        # everything should pass
-git push -u origin feature/aquapulse-full-build
+python3 tools/run_all_checks.py      # everything should pass first
+git add .
+git commit -m "what you changed"
+git push
 ```
-
-Vercel automatically makes a **preview** link for the branch (Vercel → your project →
-Deployments). Test there first. When happy, merge into `main` on GitHub (Pull request →
-Merge); that updates **aquapulse-phi.vercel.app**.
 
 ## 2. Supabase: the database (10 min)
 
@@ -70,10 +68,10 @@ Then **Deployments** → latest → **⋯** → **Redeploy** (settings only appl
 
 ## 5. Check it online (5 min)
 
-1. Open `https://aquapulse-phi.vercel.app/api/status`. You should see `"ok": true` and `"storage": "supabase"`.
+1. Open `https://aquapulse-omega.vercel.app/api/status`. You should see `"ok": true` and `"storage": "supabase"`.
 2. From the project folder, pretend to be the ESP32 against the real site:
    ```sh
-   python3 tools/simulate_device.py --url https://aquapulse-phi.vercel.app/api/reading --ticks 3
+   python3 tools/simulate_device.py --url https://aquapulse-omega.vercel.app/api/reading --ticks 3
    ```
    The dashboard should show the readings within 15 seconds. **Then delete the test data**
    so Monday starts clean: Supabase → SQL Editor → `delete from readings; delete from waterings;`
@@ -91,7 +89,7 @@ To run the site on your laptop: `python3 tools/local_server.py` → http://local
 Edit `firmware/config.py` (git-ignored, so your passwords stay private):
 
 - `WIFI_SSID` / `WIFI_PASSWORD`: the **phone hotspot** you'll use on Monday
-- `SERVER_URL = "https://aquapulse-phi.vercel.app/api/reading"`
+- `SERVER_URL = "https://aquapulse-omega.vercel.app/api/reading"`
 - `DEVICE_KEY`: already filled in, and it matches `.env`. Don't change it unless you change it in Vercel too
 - leave `TEST_MODE = True`
 

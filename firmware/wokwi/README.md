@@ -22,7 +22,7 @@ DHT22 standing in for the DHT11 (GPIO 4), and 4 LEDs for valves 1-3 and the pump
    WET_RAW = [500, 500, 500]
    COOLDOWN_S = 60              # faster demo
    ```
-   For `SERVER_URL` use your deployed site (`https://aquapulse-phi.vercel.app/api/reading`)
+   For `SERVER_URL` use your deployed site (`https://aquapulse-omega.vercel.app/api/reading`)
    and the real `DEVICE_KEY`. Wokwi can reach the internet but **not** your laptop's localhost,
    so this needs the Vercel deploy (docs/MY_TASKS.md).
 5. Press the green Play button.
