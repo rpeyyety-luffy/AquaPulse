@@ -6,11 +6,13 @@ NOTE: on the free tier Google may use prompts to improve its products, so the
 chat only ever sends plant readings, never personal data."""
 import json
 import os
+import time
 
 from . import net
 from .config import CHAT
 
 URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
+RETRY_WAIT = 1.5   # seconds before the one retry
 
 
 class GeminiUnavailable(Exception):
@@ -30,11 +32,20 @@ def ask_gemini(system, input, schema=None, max_tokens=300, http=None):
     }
     if schema:
         body["response_format"] = {"type": "text", "mime_type": "application/json", "schema": schema}
-    try:
-        r = (http or net.request)(URL, method="POST", headers={"x-goog-api-key": key}, body=body,
-                                  timeout=CHAT["timeoutSeconds"])
-    except Exception as err:
-        raise GeminiUnavailable("Gemini not reachable: %s" % err)
+    # One automatic retry for short hiccups (busy free tier, network blip).
+    for attempt in (1, 2):
+        try:
+            r = (http or net.request)(URL, method="POST", headers={"x-goog-api-key": key}, body=body,
+                                      timeout=CHAT["timeoutSeconds"])
+        except Exception as err:
+            if attempt == 1:
+                time.sleep(RETRY_WAIT)
+                continue
+            raise GeminiUnavailable("Gemini not reachable: %s" % err)
+        if r.status in (429, 500, 502, 503, 504) and attempt == 1:
+            time.sleep(RETRY_WAIT)
+            continue
+        break
     try:
         data = json.loads(r.text)
     except (TypeError, ValueError):

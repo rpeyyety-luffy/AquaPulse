@@ -193,9 +193,16 @@ class GeminiClientTests(unittest.TestCase):
         self.assertIs(call["body"]["store"], False)
         self.assertEqual(call["body"]["system_instruction"], "s")
 
-        err_http = lambda *a, **k: HttpResult(429, json.dumps({"error": {"message": "quota"}}))
+        import backend.gemini as g
+        g.RETRY_WAIT = 0
+        replies = [HttpResult(503, "{}"), HttpResult(200, json.dumps({"output_text": "second try worked"}))]
+        self.assertEqual(ask_gemini("s", "i", http=lambda *a, **k: replies.pop(0)), "second try worked",
+                         "one busy reply is retried")
+        calls = []
+        err_http = lambda *a, **k: calls.append(1) or HttpResult(429, json.dumps({"error": {"message": "quota"}}))
         with self.assertRaises(GeminiUnavailable):
             ask_gemini("s", "i", http=err_http)
+        self.assertEqual(len(calls), 2, "retries only once, then gives up")
         self.assertEqual(extract_text({"output_text": " x "}), "x")
         del os.environ["GEMINI_API_KEY"]
         with self.assertRaisesRegex(GeminiUnavailable, "not set"):
