@@ -164,3 +164,18 @@ picks the simple, safe option. Change any of them later if you disagree.
     backend falls back to the Mac's `/etc/ssl/cert.pem`. Certificates are still fully checked.
 48. **Bad input never crashes an endpoint:** junk JSON values count as "missing", request
     bodies over 32 KB are refused, and errors return a short message, never a Python traceback.
+
+## ChatGPT-style chat (27 Dec)
+
+49. **The plant chat answers any question**, like ChatGPT (studies, science, farming,
+    coding, the project), in English, Hindi or Marathi, up to about 700 words. The browser
+    sends the last 10 messages (max 8,000 characters) so follow-up questions work; the
+    server checks and trims them. Messages can be up to 1,000 characters.
+50. **Still safe:** plant readings and decisions come only from our code (FACTS); the AI
+    can never water or change settings (it has no tools, and even if it *says* it watered,
+    nothing happens); the conversation is treated as untrusted text. Limits stay at
+    6 messages a minute and 100 a day per visitor to stay inside Gemini's free tier.
+51. **Proof card only when relevant:** Gemini returns `uses_plant_data`; the card is shown
+    for plant answers and simulations, and hidden for general questions.
+52. **Project facts in the prompt** (resistive sensors, pins, relay, model accuracy) so the
+    assistant describes OUR hardware correctly.

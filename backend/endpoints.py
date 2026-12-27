@@ -12,9 +12,9 @@ from . import storage
 from .config import CHAT, MANUAL, RULES, ZONES
 from .decide import RULE_NAMES
 from .engine import evaluate, get_cached_weather
-from .plantchat import (EXTRACT_SCHEMA, EXTRACT_SYSTEM, LANGS, GeminiUnavailable, answer_system_prompt,
-                        ask_gemini, build_answer_input, fallback_reply, looks_like_what_if, proof_card,
-                        regex_extract, simulate, validate_what_if)
+from .plantchat import (ANSWER_SCHEMA, EXTRACT_SCHEMA, EXTRACT_SYSTEM, LANGS, GeminiUnavailable,
+                        answer_system_prompt, ask_gemini, build_answer_input, clean_history, fallback_reply,
+                        looks_like_what_if, proof_card, regex_extract, simulate, validate_what_if)
 from .sensors import check_air
 from .util import iso, iso_ago, iso_in, now_utc, parse_iso, round1, to_num
 from .web import method_not_allowed, reply, safe_equal, visitor_key
@@ -218,7 +218,8 @@ def water(req):
 
 
 # =================== POST /api/chat ("Talk to your plant") ===================
-# {"zone": 1, "message": "How are you?", "lang": "en"|"hi"|"mr", "demo": false}
+# {"zone": 1, "message": "How are you?", "lang": "en"|"hi"|"mr", "demo": false,
+#  "history": [{"role": "user"|"plant", "text": "..."}]}   <- earlier turns, so follow-ups work
 def chat(req, ask=None):
     if req.method != "POST":
         return method_not_allowed("POST")
@@ -296,19 +297,28 @@ def chat(req, ask=None):
     if what["rejected"]:
         facts["ignoredImpossibleValues"] = what["rejected"]
 
-    source, note = "gemini", None
+    history = clean_history(body.get("history"), CHAT["historyMessages"], CHAT["historyChars"])
+    source, note, show_proof = "gemini", None, True
     try:
-        text = str(ask(system=answer_system_prompt(lang, zone_cfg), input=build_answer_input(facts, message),
-                       max_tokens=300))[:1200]
+        out = ask(system=answer_system_prompt(lang, zone_cfg), input=build_answer_input(facts, message, history),
+                  schema=ANSWER_SCHEMA, max_tokens=CHAT["maxReplyTokens"])
+        if isinstance(out, dict):
+            text = str(out.get("reply") or "").strip()
+            show_proof = bool(out.get("uses_plant_data")) or bool(sim)
+        else:
+            text = str(out).strip()
+        if not text:
+            raise GeminiUnavailable("Gemini returned an empty answer")
+        text = text[:8000]
     except Exception as err:
-        source = "fallback"
+        source, show_proof = "fallback", True
         note = str(err) if isinstance(err, GeminiUnavailable) else "AI error"
         text = fallback_reply(lang, zone_cfg, shown, bool(sim), what["rejected"], message)
 
     return reply(200, {"ok": True, "reply": text, "source": source, "note": note, "lang": lang,
                        "simulation": bool(sim), "extractedBy": extracted_by,
                        "simulatedValues": what["values"] if sim else None, "rejected": what["rejected"],
-                       "proof": proof, "demo": demo})
+                       "proof": proof, "showProof": show_proof, "demo": demo})
 
 
 ENDPOINTS = {"reading": reading, "status": status, "water": water, "chat": chat}

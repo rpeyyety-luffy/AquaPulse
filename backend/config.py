@@ -63,9 +63,12 @@ MANUAL = {
 }
 
 CHAT = {
-    "maxMessageChars": 300,
-    "perMinute": 6,             # messages per visitor per minute
-    "perDay": 60,
+    "maxMessageChars": 1000,
+    "historyMessages": 10,      # earlier messages sent along, so follow-up questions work
+    "historyChars": 8000,       # ...but never more than this much text in total
+    "maxReplyTokens": 1200,     # about 700 words at most
+    "perMinute": 6,             # messages per visitor per minute (keeps us inside the free tier)
+    "perDay": 100,
     "model": os.environ.get("GEMINI_MODEL") or "gemini-3.5-flash-lite",
-    "timeoutSeconds": 12,
+    "timeoutSeconds": 25,
 }

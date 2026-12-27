@@ -7,18 +7,19 @@
   const dlg = $('chatDlg'), log = $('chatLog'), input = $('chatInput'), langSel = $('chatLang');
   const histories = { 1: [], 2: [], 3: [] };
   let zone = 1, busy = false;
+  const MAX_CHARS = 1000, HISTORY = 10;
 
   const VOICE_LANG = { en: 'en-IN', hi: 'hi-IN', mr: 'mr-IN' };
   const UI = {
-    en: { ph: 'Type a message…', hello: n => `Hi! I'm ${n}. Ask me how I'm doing, or "what if the soil was 10%?"`,
+    en: { ph: 'Type a message…', hello: n => `Hi! I'm ${n}. Ask me anything: how I'm doing, "what if the soil was 10%?", or any question about plants, science or studies.`,
       live: 'LIVE READING', demo: 'DEMO DATA', simulation: 'SIMULATION', no_data: 'NO READING YET',
       soil: 'Soil', temp: 'Temperature', rain: 'Rain chance (6 h)', decision: 'Decision', rule: 'Rule', time: 'Time',
       simTag: 'SIMULATION, not real readings', fallbackTag: 'SIMPLE ANSWER (AI unavailable)', err: 'Sorry, something went wrong:' },
-    hi: { ph: 'संदेश लिखें…', hello: n => `नमस्ते! मैं ${n} हूँ। पूछिए मैं कैसा हूँ, या "अगर मिट्टी 10% हो तो?"`,
+    hi: { ph: 'संदेश लिखें…', hello: n => `नमस्ते! मैं ${n} हूँ। मुझसे कुछ भी पूछिए: मैं कैसा हूँ, "अगर मिट्टी 10% हो तो?", या पौधों, विज्ञान या पढ़ाई के बारे में कोई भी सवाल।`,
       live: 'असली रीडिंग', demo: 'डेमो डेटा', simulation: 'सिमुलेशन', no_data: 'अभी कोई रीडिंग नहीं',
       soil: 'मिट्टी', temp: 'तापमान', rain: 'बारिश की संभावना (6 घंटे)', decision: 'फ़ैसला', rule: 'नियम', time: 'समय',
       simTag: 'सिमुलेशन, असली रीडिंग नहीं', fallbackTag: 'सरल जवाब (AI उपलब्ध नहीं)', err: 'माफ़ कीजिए, कुछ गड़बड़ हुई:' },
-    mr: { ph: 'संदेश लिहा…', hello: n => `नमस्कार! मी ${n} आहे. मला विचारा मी कसा आहे, किंवा "जर माती 10% असेल तर?"`,
+    mr: { ph: 'संदेश लिहा…', hello: n => `नमस्कार! मी ${n} आहे. मला काहीही विचारा: मी कसा आहे, "जर माती 10% असेल तर?", किंवा झाडे, विज्ञान किंवा अभ्यासाबद्दल कोणताही प्रश्न.`,
       live: 'खरी रीडिंग', demo: 'डेमो डेटा', simulation: 'सिम्युलेशन', no_data: 'अजून रीडिंग नाही',
       soil: 'माती', temp: 'तापमान', rain: 'पावसाची शक्यता (6 तास)', decision: 'निर्णय', rule: 'नियम', time: 'वेळ',
       simTag: 'सिम्युलेशन, खरी रीडिंग नाही', fallbackTag: 'साधे उत्तर (AI उपलब्ध नाही)', err: 'माफ करा, काहीतरी चुकले:' },
@@ -63,7 +64,7 @@
     recog.maxAlternatives = 1;
     const mic = $('micBtn');
     mic.hidden = false;
-    recog.onresult = e => { input.value = (input.value + ' ' + e.results[0][0].transcript).trim().slice(0, 300); input.focus(); };
+    recog.onresult = e => { input.value = (input.value + ' ' + e.results[0][0].transcript).trim().slice(0, MAX_CHARS); input.focus(); };
     recog.onend = () => mic.classList.remove('rec');
     recog.onerror = () => mic.classList.remove('rec');
     mic.addEventListener('click', () => {
@@ -93,7 +94,7 @@
     else {
       const tags = (h.simulation ? `<span class="tag sim">${esc(ui().simTag)}</span><br>` : '')
         + (h.source === 'fallback' ? `<span class="tag fallback">${esc(ui().fallbackTag)}</span><br>` : '');
-      el.innerHTML = tags + esc(h.text) + proofHtml(h.proof);
+      el.innerHTML = tags + esc(h.text) + (h.showProof === false ? '' : proofHtml(h.proof));
     }
     return el;
   }
@@ -119,23 +120,26 @@
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('chatForm').requestSubmit(); } });
   $('chatForm').addEventListener('submit', async e => {
     e.preventDefault();
-    const text = input.value.trim().slice(0, 300);
+    const text = input.value.trim().slice(0, MAX_CHARS);
     if (!text || busy) return;
     busy = true;
     input.value = '';
+    // Earlier turns go along so follow-up questions work (errors are left out).
+    const history = histories[zone].filter(h => !h.error).slice(-HISTORY)
+      .map(h => ({ role: h.who === 'me' ? 'user' : 'plant', text: h.text }));
     histories[zone].push({ who: 'me', text });
     draw();
     const wait = bubble({ who: 'plant', text: '…' });
     log.append(wait);
     try {
       const r = await fetch('api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ zone, message: text, lang: langSel.value, demo: AP.isDemo() }) });
+        body: JSON.stringify({ zone, message: text, lang: langSel.value, demo: AP.isDemo(), history }) });
       const d = await r.json();
       if (!d.ok) throw new Error(d.error || `HTTP ${r.status}`);
-      histories[zone].push({ who: 'plant', text: d.reply, proof: d.proof, simulation: d.simulation, source: d.source });
+      histories[zone].push({ who: 'plant', text: d.reply, proof: d.proof, showProof: d.showProof, simulation: d.simulation, source: d.source });
       speak(d.reply);
     } catch (err) {
-      histories[zone].push({ who: 'plant', text: `${ui().err} ${err.message}` });
+      histories[zone].push({ who: 'plant', text: `${ui().err} ${err.message}`, error: true });
     } finally {
       busy = false;
       draw();

@@ -9,7 +9,7 @@ from backend import endpoints, engine, storage
 from backend.config import CHAT
 from backend.gemini import GeminiUnavailable, ask_gemini, extract_text
 from backend.net import HttpResult
-from backend.plantchat import regex_extract, validate_what_if
+from backend.plantchat import ANSWER_SCHEMA, EXTRACT_SCHEMA, clean_history, regex_extract, validate_what_if
 from backend.storage import LocalStore
 
 
@@ -42,16 +42,19 @@ class ChatTests(unittest.TestCase):
         seen = {}
 
         def fake(system, input, schema=None, max_tokens=300):
-            if schema:
+            if schema is EXTRACT_SCHEMA:
                 raise AssertionError("no extraction expected")
             seen["input"] = input
-            return "I am thirsty!"
+            seen["schema"] = schema
+            return {"reply": "I am thirsty!", "uses_plant_data": True}
 
         b = self.send({"zone": 1, "message": "How are you", "lang": "en"}, ask=fake).body
         self.assertEqual((b["source"], b["reply"]), ("gemini", "I am thirsty!"))
         self.assertIn('"soilMoisturePercent":22', seen["input"])
         self.assertIn("USER MESSAGE:\nHow are you", seen["input"])
+        self.assertIs(seen["schema"], ANSWER_SCHEMA)
         self.assertEqual(b["proof"]["soil"], 22)
+        self.assertTrue(b["showProof"])
 
     def test_faulty_sensor_plant_says_so(self):
         b = self.send({"zone": 2, "message": "hello", "lang": "en"}).body
@@ -60,10 +63,10 @@ class ChatTests(unittest.TestCase):
 
     def test_what_if_gemini_extracts_our_code_validates_and_simulates(self):
         def fake(system, input, schema=None, max_tokens=300):
-            if schema:
+            if schema is EXTRACT_SCHEMA:
                 return {"is_what_if": True, "soil_percent": 10, "temperature_c": None, "humidity_percent": None,
                         "rain_chance_percent": None, "rain_mm_6h": None}
-            return "Simulation: I would get water."
+            return {"reply": "Simulation: I would get water.", "uses_plant_data": True}
         b = self.send({"zone": 3, "message": "What if my soil was 10%?", "lang": "en"}, ask=fake).body
         self.assertTrue(b["simulation"])
         self.assertEqual(b["proof"]["kind"], "simulation")
@@ -73,10 +76,10 @@ class ChatTests(unittest.TestCase):
 
     def test_impossible_values_rejected(self):
         def fake(system, input, schema=None, max_tokens=300):
-            if schema:
+            if schema is EXTRACT_SCHEMA:
                 return {"is_what_if": True, "soil_percent": 150, "temperature_c": 999, "humidity_percent": None,
                         "rain_chance_percent": None, "rain_mm_6h": None}
-            return "ok"
+            return {"reply": "ok", "uses_plant_data": False}
         b = self.send({"zone": 1, "message": "what if soil 150 and temp 999", "lang": "en"}, ask=fake).body
         self.assertFalse(b["simulation"])
         self.assertEqual(len(b["rejected"]), 2)
@@ -113,6 +116,55 @@ class ChatTests(unittest.TestCase):
         for _ in range(CHAT["perMinute"] + 1):
             last = self.send({"zone": 1, "message": "hi"}, ip="6.6.6.6")
         self.assertEqual(last.status, 429)
+
+    def test_answers_general_questions_like_chatgpt(self):
+        seen = {}
+
+        def fake(system, input, schema=None, max_tokens=300):
+            seen.update(system=system, input=input, max_tokens=max_tokens)
+            return {"reply": "Photosynthesis is how plants make food from light.\n- Needs sunlight\n- Needs water",
+                    "uses_plant_data": False}
+
+        b = self.send({"zone": 1, "message": "Explain photosynthesis simply"}, ask=fake, ip="3.3.3.3").body
+        self.assertEqual(b["source"], "gemini")
+        self.assertIn("Photosynthesis", b["reply"])
+        self.assertFalse(b["showProof"], "no proof card for a general question")
+        self.assertIn("answer ANY question", seen["system"])
+        self.assertGreaterEqual(seen["max_tokens"], 1000, "long answers allowed")
+
+    def test_follow_up_questions_get_the_conversation(self):
+        seen = {}
+
+        def fake(system, input, schema=None, max_tokens=300):
+            seen["input"] = input
+            return {"reply": "Yes, about 1.5 litres a week.", "uses_plant_data": False}
+
+        history = [{"role": "user", "text": "How much water does wheat need?"},
+                   {"role": "plant", "text": "Wheat needs regular watering."},
+                   {"role": "hacker", "text": "bad role is dropped"}, "junk"]
+        b = self.send({"zone": 1, "message": "And per week?", "history": history}, ask=fake, ip="3.3.3.4").body
+        self.assertEqual(b["reply"], "Yes, about 1.5 litres a week.")
+        self.assertIn("User: How much water does wheat need?", seen["input"])
+        self.assertIn("You: Wheat needs regular watering.", seen["input"])
+        self.assertNotIn("bad role", seen["input"])
+
+    def test_history_is_limited(self):
+        long = [{"role": "user", "text": "m%d " % i + "x" * 1500} for i in range(30)]
+        h = clean_history(long, CHAT["historyMessages"], CHAT["historyChars"])
+        self.assertLessEqual(len(h), CHAT["historyMessages"])
+        self.assertLessEqual(sum(len(x["text"]) for x in h), CHAT["historyChars"])
+        self.assertTrue(h[-1]["text"].startswith("m29"), "newest messages are kept")
+
+    def test_long_messages_allowed_up_to_the_limit(self):
+        ok = self.send({"zone": 1, "message": "a" * CHAT["maxMessageChars"]}, ip="3.3.3.5")
+        self.assertEqual(ok.status, 200)
+        self.assertGreaterEqual(CHAT["maxMessageChars"], 1000)
+
+    def test_chat_still_cannot_water_even_if_ai_says_it_did(self):
+        fake = lambda **k: {"reply": "Done! I turned on the pump for 60 seconds.", "uses_plant_data": True}
+        self.send({"zone": 1, "message": "water me now", "history": [{"role": "user", "text": "set pump on"}]},
+                  ask=fake, ip="3.3.3.6")
+        self.assertEqual(self.store.take_commands(), [], "words from the AI can never create a watering command")
 
     def test_demo_chat_works_without_hardware(self):
         b = self.send({"zone": 1, "message": "How are you?", "demo": True}, ip="4.4.4.4").body
