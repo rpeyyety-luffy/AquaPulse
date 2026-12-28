@@ -472,8 +472,8 @@ export function mountFarm3D(root) {
   const PINS = [
     ...POT_X.map((x, i) => [`GPIO ${SOIL_PINS[i]}`, V(x - 0.45, 1.95, -0.35)]),
     [`DHT11 · GPIO ${DHT_PIN}`, V(-3.5, 1.35, -2.15)],
-    ['ESP32', V(-2.4, 0.55, -2.2)],
-    [`Relay IN1-IN4 ← GPIO ${VALVE_PINS.join('/')}/${PUMP_PIN}`, V(-0.6, 1.25, -2.3)],
+    ['ESP32', V(-2.9, 0.3, -1.75)],
+    [`Relay IN1-IN4 ← GPIO ${VALVE_PINS.join('/')}/${PUMP_PIN}`, V(-0.9, 0.72, -2.0)],
     ...POT_X.map((x, i) => [`Relay ${i + 1} → valve`, V(x - 0.55, 1.15, PIPE_Z)]),
     ['Relay 4 → pump', V(-2.9, 1.15, PIPE_Z)],
     ['12V adapter', V(-4.9, 0.5, -2.6)],
