@@ -179,3 +179,11 @@ picks the simple, safe option. Change any of them later if you disagree.
     for plant answers and simulations, and hidden for general questions.
 52. **Project facts in the prompt** (resistive sensors, pins, relay, model accuracy) so the
     assistant describes OUR hardware correctly.
+53. **3D view with Three.js, copied into the repo** (`vendor/three-bundle.js`, only the parts we
+    use, about 150 KB zipped) instead of loading it from a CDN: no outside site needed, and it
+    works offline as part of the installed app. Rebuild: `npm i three esbuild`, then bundle an entry
+    that re-exports the names `farm3d.js` imports (plus OrbitControls) with
+    `esbuild --bundle --minify --format=esm`.
+54. **The 3D view is display-only:** it reads the same status as the cards and never calls the
+    server, so it can't water. It loads only when scrolled near, pauses when off-screen, and
+    respects "reduce motion". The plant models are built in code (no downloaded 3D files).

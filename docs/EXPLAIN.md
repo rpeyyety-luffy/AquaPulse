@@ -80,6 +80,20 @@ and its training code isn't in the project, so we can't show it's true for our s
 rain, not today's. We give the model a fixed seasonal value (the dataset median, about
 1013 mm) and use the **live forecast only for rule R4**.
 
+## The 3D view
+
+Below the plant cards there is a 3D model of our setup, drawn with Three.js (free): the water
+tank, the 12V pump, the pipes, the 3 solenoid valves, the 3 pots with Wheat, Maize and Rice,
+the ESP32 with the relay board, and the DHT11. It uses the **same data as the plant cards**:
+- soil colour goes from light brown (dry) to dark brown (wet), and leaves turn yellow when dry
+- the label on each pot shows the soil % and a coloured dot (green OK, blue watering,
+  orange waiting, red check sensor, grey no data)
+- when the server says "water", blue drops flow from the tank through the pump and the valve
+  to that pot, the valve lights green and the relay LED turns red
+- a cloud appears at 30%+ rain chance, and rain falls at 60%+
+"Play watering animation" is only an animation: nothing is sent to the ESP32. The 3D view
+never talks to the server. Drag to turn it, and tap a pot to jump to its card.
+
 ## Talk to your plant
 
 The plant answers as "I" from its real readings. **Our code** builds the facts and the proof

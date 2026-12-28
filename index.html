@@ -51,6 +51,31 @@
 
   <section class="plants" id="plants" aria-label="Plants"></section>
 
+  <section class="card section farm3d" id="farm3d" aria-labelledby="f3Title">
+    <div class="f3-head">
+      <div>
+        <h2 id="f3Title">3D view of our setup</h2>
+        <p class="sub">A live 3D model: soil colour, plant health and the labels follow the real readings. Blue drops flow when a plant is being watered. Drag to turn, scroll or pinch to zoom, tap a pot to open its card.</p>
+      </div>
+      <div class="f3-tools">
+        <button class="btn primary small" type="button" data-f3="play">▶ Play watering animation</button>
+        <button class="btn ghost small" type="button" data-f3="parts" aria-pressed="false">Show part names</button>
+        <button class="btn ghost small" type="button" data-f3="reset">Reset view</button>
+      </div>
+    </div>
+    <div class="f3-stage">
+      <div class="f3-canvas"></div>
+      <div class="f3-labels"></div>
+      <div class="f3-loading">Loading 3D view…</div>
+    </div>
+    <div class="f3-legend">
+      <span><i style="background:#2fa36b"></i>OK</span><span><i style="background:#2d7fc4"></i>Watering</span>
+      <span><i style="background:#e0a030"></i>Waiting (cooldown / rain)</span><span><i style="background:#d9534f"></i>Check sensor</span>
+      <span><i style="background:#8a948f"></i>No data</span>
+    </div>
+    <p class="f3-note" role="status"></p>
+  </section>
+
   <section class="card section" aria-labelledby="howTitle">
     <h2 id="howTitle">How AquaPulse decides</h2>
     <p class="sub">The first rule that matches wins. The ESP32 also has its own limits: 20 s maximum, 10 minute cooldown, 6 waterings a day.</p>

@@ -124,3 +124,29 @@ dialog::backdrop{background:#0b201a99}
   .honest{grid-template-columns:repeat(4,1fr)}
   main{padding:22px 20px 60px}
 }
+
+/* 3D view */
+.f3-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.f3-head .sub{max-width:640px}
+.f3-tools{display:flex;gap:8px;flex-wrap:wrap}
+.f3-stage{position:relative;height:440px;border-radius:12px;overflow:hidden;background:#dfeee6;margin-top:10px;touch-action:none}
+.f3-canvas,.f3-canvas canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab}
+.f3-canvas canvas:active{cursor:grabbing}
+.f3-labels{position:absolute;inset:0;pointer-events:none}
+.f3-label{position:absolute;left:0;top:0;pointer-events:auto;display:flex;align-items:center;gap:6px;white-space:nowrap;
+  background:#ffffffee;border:1px solid var(--line);border-radius:10px;padding:3px 9px 3px 7px;line-height:1.25;text-align:left;font-size:12px;color:var(--ink);
+  box-shadow:0 3px 10px #163b2422;cursor:pointer}
+.f3-label b{font-weight:800;display:block}
+.f3-txt{display:block}
+.f3-val{display:block;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums}
+.f3-dot{width:9px;height:9px;border-radius:50%;flex:none}
+.f3-part{position:absolute;left:0;top:0;font-size:11px;font-weight:700;color:#14241f;background:#f6f8f3cc;border-radius:6px;padding:1px 6px;white-space:nowrap}
+.f3-loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:14px}
+.f3-ready .f3-loading{display:none}
+.f3-nogl .f3-stage,.f3-nogl .f3-tools,.f3-nogl .f3-legend{display:none}
+.f3-legend{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:12px;color:var(--muted)}
+.f3-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
+.f3-note{margin:8px 0 0;font-size:13px;color:var(--blue);min-height:1em}
+.card.flash{animation:flash 1.4s ease}
+@keyframes flash{0%,40%{box-shadow:0 0 0 4px #2d7fc4aa}100%{box-shadow:0 4px 18px #163b240d}}
+@media (max-width:640px){.f3-stage{height:340px}}

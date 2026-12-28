@@ -94,6 +94,7 @@
     $('wWind').textContent = w ? fmt(w.windKmh, 0) : '--';
 
     $('plants').innerHTML = (s.zones || []).map(plantCard).join('');
+    window.dispatchEvent(new CustomEvent('aquapulse:state', { detail: s }));
   }
 
   async function refresh() {
@@ -192,4 +193,18 @@
 
   window.AquaPulse = { state: null, isDemo: () => demo, esc };
   start();
+
+  // ---------- 3D view: loaded only when it scrolls near the screen ----------
+  const f3 = $('farm3d');
+  if (f3 && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver(es => {
+      if (!es[0].isIntersecting) return;
+      io.disconnect();
+      import('./farm3d.js').then(m => m.mountFarm3D(f3)).catch(() => {
+        f3.classList.add('f3-nogl');
+        f3.querySelector('.f3-note').textContent = 'The 3D view could not load. Everything else works.';
+      });
+    }, { rootMargin: '300px' });
+    io.observe(f3);
+  }
 })();

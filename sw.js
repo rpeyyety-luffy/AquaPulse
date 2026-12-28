@@ -1,10 +1,10 @@
 // AquaPulse service worker: makes the dashboard installable and gives a clear
 // offline message. Live data (api/) is NEVER cached, so old readings can't be
 // mistaken for current ones.
-const VERSION = 'aquapulse-v2';
+const VERSION = 'aquapulse-v3';
 const SHELL = [
   './', 'index.html', 'styles.css', 'app.js', 'chat.js', 'offline.html', 'manifest.webmanifest',
-  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'data/knn_cv.json',
+  'farm3d.js', 'vendor/three-bundle.js', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'data/knn_cv.json',
 ];
 
 self.addEventListener('install', e => {
