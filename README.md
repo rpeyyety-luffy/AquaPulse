@@ -25,7 +25,7 @@ firmware/     ESP32 MicroPython: main.py, test_hardware.py, config.example.py, w
 supabase/     schema.sql (tables + row level security)
 tools/        local server, fake ESP32, cross-validation, secret scan, run_all_checks
 tests/        automated tests (Python)
-index.html    dashboard (app.js, chat.js, farm3d.js, styles.css, sw.js, manifest, icons/)
+index.html    dashboard (app.js, chat.js, farm3d.js, hero3d.js, styles.css, sw.js, manifest, icons/)
 vendor/       three-bundle.js (the parts of Three.js the 3D view uses, MIT licence)
 planner.html  the original planner page
 data/         knn_cv.json (honest 5-fold results of our model)
@@ -34,8 +34,8 @@ data/         knn_cv.json (honest 5-fold results of our model)
 ## Languages
 
 - **Python**: the backend (`api/`, `backend/`), the ESP32 program (MicroPython), tools and tests
-- **HTML / CSS / JavaScript**: only the website in the browser (`index.html`, `app.js`, `chat.js`, `farm3d.js`)
-- **Three.js** (free, MIT): the live 3D view of the setup (`farm3d.js` + `vendor/three-bundle.js`)
+- **HTML / CSS / JavaScript**: only the website in the browser (`index.html`, `app.js`, `chat.js`, `farm3d.js`, `hero3d.js`)
+- **Three.js** (free, MIT): the live 3D view of the setup with wiring, exploded and live-sky views (`farm3d.js`), and the 3D pot at the top (`hero3d.js`), both using `vendor/three-bundle.js`
 
 ## Run it on a laptop (needs Python 3.10+)
 

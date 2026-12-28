@@ -194,6 +194,10 @@
   window.AquaPulse = { state: null, isDemo: () => demo, esc };
   start();
 
+  // ---------- 3D hero at the top (decoration only) ----------
+  const hero = $('hero3d');
+  if (hero) import('./hero3d.js').then(m => m.mountHero(hero)).catch(() => { hero.hidden = true; });
+
   // ---------- 3D view: loaded only when it scrolls near the screen ----------
   const f3 = $('farm3d');
   if (f3 && 'IntersectionObserver' in window) {

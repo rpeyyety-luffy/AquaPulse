@@ -1,21 +1,28 @@
 // AquaPulse 3D view: a live 3D model of our setup (tank, 12V pump, pipes,
-// 3 solenoid valves, 3 pots, ESP32 + relay, DHT11), built with Three.js.
-// It only DISPLAYS data: soil colour, plant health, labels, water flow and
-// rain all come from the same /api/status data as the plant cards. It never
-// sends anything to the server and can never water.
+// 3 solenoid valves, 3 pots, ESP32 + relay, DHT11, buck converter), built with Three.js.
+// Extra views: wiring (real pin numbers), exploded parts, and a sky that follows the
+// real time of day and the weather forecast.
+// It only DISPLAYS data: everything comes from the same status data as the plant
+// cards. It never sends anything to the server and can never water.
 import {
   Scene, PerspectiveCamera, WebGLRenderer, Color, Fog, HemisphereLight, DirectionalLight,
   Mesh, Group, BoxGeometry, CylinderGeometry, SphereGeometry, ConeGeometry, TubeGeometry,
-  PlaneGeometry, MeshStandardMaterial, MeshBasicMaterial, CurvePath, LineCurve3, Vector3, Vector2,
-  Raycaster, InstancedMesh, Object3D, ACESFilmicToneMapping, SRGBColorSpace, PCFShadowMap,
-  CanvasTexture, BufferGeometry, Float32BufferAttribute, Points, PointsMaterial, MathUtils, OrbitControls,
+  PlaneGeometry, MeshStandardMaterial, MeshBasicMaterial, CurvePath, LineCurve3, CatmullRomCurve3,
+  Vector3, Vector2, Raycaster, InstancedMesh, Object3D, ACESFilmicToneMapping, SRGBColorSpace,
+  PCFShadowMap, CanvasTexture, BufferGeometry, Float32BufferAttribute, Points, PointsMaterial,
+  MathUtils, OrbitControls,
 } from './vendor/three-bundle.js';
 
 const POT_X = [-0.4, 2.3, 5.0];
 const PIPE_Y = 0.3, PIPE_Z = 1.7, RISE_Y = 1.75, SPOUT_Z = 0.5;
+const SOIL_PINS = [34, 35, 32], VALVE_PINS = [16, 17, 18], PUMP_PIN = 19, DHT_PIN = 4;
 const DRY_SOIL = new Color('#c9a36b'), WET_SOIL = new Color('#3a2716'), NO_SOIL = new Color('#9a9a94');
 const DRY_LEAF = new Color('#b9a548'), WET_LEAF = new Color('#3c9a4b');
+const SKY = { day: new Color('#dfeee6'), night: new Color('#0f1b2d'), rainDay: new Color('#c3cdd2'), rainNight: new Color('#121a24') };
 const STATUS_COLOR = { none: '#8a948f', check_sensor: '#d9534f', water: '#2d7fc4', wait: '#e0a030', ok: '#2fa36b' };
+const WIRE = { power: '#e04545', load: '#f08a24', control: '#f2c94c', sensor: '#3bb273' };
+const SKY_MODES = ['live', 'day', 'night', 'rain'];
+const SKY_TEXT = { live: 'Sky: live time', day: 'Sky: day', night: 'Sky: night', rain: 'Sky: rain' };
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function statusOf(z) {
@@ -42,14 +49,19 @@ function textTexture(text, bg, fg, w = 256, h = 96, size = 44) {
 }
 
 function shadow(obj) { obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return obj; }
+const V = (x, y, z) => new Vector3(x, y, z);
+const smooth = (a, b, x) => { const t = MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const ease = t => t * t * (3 - 2 * t);
 
 export function mountFarm3D(root) {
   const canvasBox = root.querySelector('.f3-canvas');
   const labelBox = root.querySelector('.f3-labels');
-  const playBtn = root.querySelector('[data-f3="play"]');
-  const resetBtn = root.querySelector('[data-f3="reset"]');
-  const partsBtn = root.querySelector('[data-f3="parts"]');
+  const btn = name => root.querySelector(`[data-f3="${name}"]`);
+  const playBtn = btn('play'), resetBtn = btn('reset'), partsBtn = btn('parts');
+  const wiringBtn = btn('wiring'), explodeBtn = btn('explode'), skyBtn = btn('sky');
   const note = root.querySelector('.f3-note');
+  const skyChip = root.querySelector('.f3-sky');
+  const wireLegend = root.querySelector('.f3-wire-legend');
 
   let renderer;
   try {
@@ -68,17 +80,17 @@ export function mountFarm3D(root) {
   renderer.domElement.setAttribute('aria-hidden', 'true');
 
   const scene = new Scene();
-  scene.background = new Color('#dfeee6');
-  scene.fog = new Fog('#dfeee6', 22, 40);
-  const camera = new PerspectiveCamera(40, 1, 0.1, 100);
-  const HOME = { pos: new Vector3(1.2, 6.0, 9.6), target: new Vector3(0.6, 1.0, 0) };
+  scene.background = SKY.day.clone();
+  scene.fog = new Fog(SKY.day.clone(), 24, 44);
+  const camera = new PerspectiveCamera(40, 1, 0.1, 120);
+  const HOME = { pos: V(1.2, 6.0, 9.6), target: V(0.6, 1.0, 0) };
   camera.position.copy(HOME.pos);
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.copy(HOME.target);
   controls.enableDamping = true;
   controls.minDistance = 5;
-  controls.maxDistance = 26;
+  controls.maxDistance = 30;
   controls.maxPolarAngle = 1.4;
   controls.enablePan = false;
   controls.autoRotate = !reduceMotion;
@@ -87,19 +99,23 @@ export function mountFarm3D(root) {
   controls.addEventListener('start', () => { controls.autoRotate = false; touched = true; });
   // Narrow (phone) screens: move the camera back so the whole board fits.
   const homePos = () => {
-    const k = camera.aspect < 1.4 ? Math.min(2.1, 1.4 / camera.aspect) : 1;
+    const k = camera.aspect < 1.6 ? Math.min(2.6, 1.8 / camera.aspect) : 1;
     return HOME.pos.clone().sub(HOME.target).multiplyScalar(k).add(HOME.target);
   };
 
   // ---------- light ----------
-  scene.add(new HemisphereLight('#ffffff', '#7a8f6e', 1.6));
+  const hemi = new HemisphereLight('#ffffff', '#7a8f6e', 1.6);
+  scene.add(hemi);
   const sun = new DirectionalLight('#fff4dc', 2.4);
   sun.position.set(-6, 12, 7);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
-  Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 7, bottom: -7, near: 1, far: 30 });
+  Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -7, near: 1, far: 40 });
   sun.shadow.bias = -0.0005;
   scene.add(sun);
+  const moonLight = new DirectionalLight('#9fb8ff', 0);
+  moonLight.position.set(6, 10, 4);
+  scene.add(moonLight);
 
   // ---------- table / ground ----------
   const ground = new Mesh(new PlaneGeometry(80, 80), mat('#cfe3d4', { roughness: 1 }));
@@ -108,6 +124,10 @@ export function mountFarm3D(root) {
   const board = shadow(new Mesh(new BoxGeometry(13, 0.3, 6.6), mat('#b98a5a', { roughness: 0.85 })));
   board.position.set(0.5, -0.15, 0);
   scene.add(board);
+
+  // Parts that move apart in the exploded view: [object, offset]
+  const explodable = [];
+  const explodeAs = (obj, x, y, z) => { obj.userData.home = obj.position.clone(); explodable.push([obj, V(x, y, z)]); };
 
   // ---------- water tank ----------
   const tank = new Group();
@@ -124,6 +144,7 @@ export function mountFarm3D(root) {
   tank.position.set(-4.6, 0, 0);
   shadow(tank); tankShell.castShadow = false;
   scene.add(tank);
+  explodeAs(tank, -0.6, 2.0, -0.2);
 
   // ---------- 12V pump ----------
   const pump = new Group();
@@ -137,31 +158,35 @@ export function mountFarm3D(root) {
   pump.position.set(-2.9, PIPE_Y + 0.02, PIPE_Z);
   shadow(pump);
   scene.add(pump);
+  explodeAs(pump, 0, 1.5, 1.0);
 
   // ---------- pipes ----------
+  const pipes = new Group();
+  scene.add(pipes);
+  explodeAs(pipes, 0, 0.6, 0.5);
   const pipeMat = mat('#e9eef0', { roughness: 0.45 });
   const pathFor = i => {
     const p = new CurvePath();
     const pts = [
       [-3.65, PIPE_Y, 0], [-3.65, PIPE_Y, PIPE_Z], [POT_X[i], PIPE_Y, PIPE_Z],
       [POT_X[i], RISE_Y, PIPE_Z], [POT_X[i], RISE_Y, SPOUT_Z], [POT_X[i], RISE_Y - 0.25, SPOUT_Z],
-    ].map(a => new Vector3(...a));
+    ].map(a => V(...a));
     for (let k = 0; k < pts.length - 1; k++) p.add(new LineCurve3(pts[k], pts[k + 1]));
     return p;
   };
   const paths = POT_X.map((_, i) => pathFor(i));
   const tube = (a, b, r = 0.07) => {
-    const g = new TubeGeometry(new LineCurve3(new Vector3(...a), new Vector3(...b)), 2, r, 12, false);
+    const g = new TubeGeometry(new LineCurve3(V(...a), V(...b)), 2, r, 12, false);
     return shadow(new Mesh(g, pipeMat));
   };
-  scene.add(tube([-3.65, PIPE_Y, 0], [-3.65, PIPE_Y, PIPE_Z]), tube([-3.65, PIPE_Y, PIPE_Z], [POT_X[2], PIPE_Y, PIPE_Z]));
+  pipes.add(tube([-3.65, PIPE_Y, 0], [-3.65, PIPE_Y, PIPE_Z]), tube([-3.65, PIPE_Y, PIPE_Z], [POT_X[2], PIPE_Y, PIPE_Z]));
   POT_X.forEach(x => {
-    scene.add(tube([x, PIPE_Y, PIPE_Z], [x, RISE_Y, PIPE_Z]), tube([x, RISE_Y, PIPE_Z], [x, RISE_Y, SPOUT_Z]),
+    pipes.add(tube([x, PIPE_Y, PIPE_Z], [x, RISE_Y, PIPE_Z]), tube([x, RISE_Y, PIPE_Z], [x, RISE_Y, SPOUT_Z]),
       tube([x, RISE_Y, SPOUT_Z], [x, RISE_Y - 0.25, SPOUT_Z], 0.05));
   });
   [[-3.65, PIPE_Y, PIPE_Z], ...POT_X.map(x => [x, RISE_Y, PIPE_Z]), ...POT_X.map(x => [x, RISE_Y, SPOUT_Z])].forEach(p => {
     const j = new Mesh(new SphereGeometry(0.085, 12, 10), pipeMat);
-    j.position.set(...p); scene.add(j);
+    j.position.set(...p); pipes.add(j);
   });
 
   // ---------- solenoid valves ----------
@@ -175,10 +200,11 @@ export function mountFarm3D(root) {
     v.add(body, coil, ring);
     v.position.set(x - 0.55, PIPE_Y, PIPE_Z);
     shadow(v); scene.add(v);
+    explodeAs(v, 0, 1.25, 0.7);
     return { group: v, ring };
   });
 
-  // ---------- ESP32 + relay + DHT11 ----------
+  // ---------- ESP32 + relay + DHT11 + buck converter + 12V adapter ----------
   const elec = new Group();
   const pcb = new Mesh(new BoxGeometry(1.1, 0.08, 0.6), mat('#1d4f3a'));
   const chip = new Mesh(new BoxGeometry(0.5, 0.08, 0.42), mat('#b8bec4', { metalness: 0.7, roughness: 0.3 }));
@@ -189,8 +215,7 @@ export function mountFarm3D(root) {
   wifiLed.position.set(0.38, 0.08, 0.18);
   elec.add(pcb, chip, espTag, wifiLed);
   const relay = new Group();
-  const relayPcb = new Mesh(new BoxGeometry(1.5, 0.08, 0.75), mat('#1f4f9a'));
-  relay.add(relayPcb);
+  relay.add(new Mesh(new BoxGeometry(1.5, 0.08, 0.75), mat('#1f4f9a')));
   const relayLeds = [];
   for (let k = 0; k < 4; k++) {
     const box = new Mesh(new BoxGeometry(0.28, 0.26, 0.4), mat('#2a64c4'));
@@ -210,15 +235,38 @@ export function mountFarm3D(root) {
   dht.add(dhtBody, dhtGrill);
   dht.position.set(-1.1, 0, 0);
   elec.add(dht);
+  const buck = new Group();
+  buck.add(new Mesh(new BoxGeometry(0.7, 0.06, 0.4), mat('#1e5aa8')));
+  const buckCoil = new Mesh(new CylinderGeometry(0.1, 0.1, 0.14, 16), mat('#2b2b2b'));
+  buckCoil.position.set(-0.15, 0.1, 0);
+  const buckKnob = new Mesh(new BoxGeometry(0.12, 0.1, 0.12), mat('#3a7bd5'));
+  buckKnob.position.set(0.2, 0.08, 0.08);
+  buck.add(buckCoil, buckKnob);
+  buck.position.set(0, 0, -0.75);
+  elec.add(buck);
   elec.position.set(-2.4, 0.04, -2.2);
   shadow(elec);
   scene.add(elec);
+  explodeAs(elec, 0, 1.3, -0.5);
+  explodeAs(relay, 1.1, 0.9, 0.2);
+  explodeAs(dht, -0.9, 0.5, 0.2);
+  explodeAs(buck, -0.4, 1.3, -0.6);
+  const adapter = new Group();
+  const brick = new Mesh(new BoxGeometry(0.6, 0.32, 0.4), mat('#222', { roughness: 0.5 }));
+  brick.position.y = 0.16;
+  const plugTag = new Mesh(new PlaneGeometry(0.5, 0.18), new MeshBasicMaterial({ map: textTexture('12V DC', '#222', '#f0f0f0') }));
+  plugTag.rotation.x = -Math.PI / 2; plugTag.position.y = 0.33;
+  adapter.add(brick, plugTag);
+  adapter.position.set(-4.6, 0.0, -2.6);
+  shadow(adapter);
+  scene.add(adapter);
+  explodeAs(adapter, -0.3, 1.1, -0.4);
 
   // ---------- pots, soil, sensors, plants ----------
   const pots = POT_X.map((x, i) => {
     const g = new Group();
-    const pot = new Mesh(new CylinderGeometry(0.95, 0.7, 1.25, 36), mat('#c0623e', { roughness: 0.9 }));
-    pot.position.y = 0.625;
+    const potBody = new Mesh(new CylinderGeometry(0.95, 0.7, 1.25, 36), mat('#c0623e', { roughness: 0.9 }));
+    potBody.position.y = 0.625;
     const rim = new Mesh(new CylinderGeometry(1.0, 1.0, 0.16, 36), mat('#a9532f', { roughness: 0.9 }));
     rim.position.y = 1.2;
     const soilMat = mat(NO_SOIL.clone(), { roughness: 1 });
@@ -237,13 +285,16 @@ export function mountFarm3D(root) {
     sensor.rotation.y = 0.5;
     const plant = new Group();
     plant.position.y = 1.18;
-    g.add(pot, rim, soil, sensor, plant);
+    g.add(potBody, rim, soil, sensor, plant);
     g.position.set(x, 0, 0);
     shadow(g);
-    pot.userData.zoneIndex = i; rim.userData.zoneIndex = i; soil.userData.zoneIndex = i;
+    potBody.userData.zoneIndex = i; rim.userData.zoneIndex = i; soil.userData.zoneIndex = i;
     scene.add(g);
+    explodeAs(sensor, -0.35, 1.1, -0.45);
+    explodeAs(plant, 0, 1.1, 0);
+    explodeAs(soil, 0, 0.55, 0);
     const leafMat = mat(WET_LEAF.clone(), { roughness: 0.6 });
-    return { group: g, soilMat, plant, leafMat, crop: null, hit: [pot, rim, soil], health: 1 };
+    return { group: g, soilMat, plant, sensor, leafMat, crop: null, hit: [potBody, rim, soil], health: 1 };
   });
 
   function blade(leafMat, h, r, tilt, yaw) {
@@ -307,6 +358,37 @@ export function mountFarm3D(root) {
     p.crop = crop;
   }
 
+  // ---------- wiring view (real pins from firmware/config.py) ----------
+  const wiring = new Group();
+  wiring.visible = false;
+  scene.add(wiring);
+  const wireMats = {};
+  const wire = (a, b, kind, lift = 0.5) => {
+    wireMats[kind] = wireMats[kind] || new MeshStandardMaterial({ color: WIRE[kind], roughness: 0.5, emissive: WIRE[kind], emissiveIntensity: 0.15 });
+    const mid = a.clone().lerp(b, 0.5);
+    mid.y = Math.max(a.y, b.y) + lift;
+    const curve = new CatmullRomCurve3([a, V(a.x, a.y + lift * 0.5, a.z), mid, V(b.x, b.y + lift * 0.5, b.z), b]);
+    const m = new Mesh(new TubeGeometry(curve, 48, 0.028, 6, false), wireMats[kind]);
+    m.castShadow = true;
+    wiring.add(m);
+  };
+  const relayIn = k => V(-1.55, 0.12, -2.38 + k * 0.12);
+  const relayOut = k => V(-1.34 + k * 0.36, 0.25, -1.85);
+  const sensorTop = i => V(POT_X[i] - 0.45, 1.56, -0.35);
+  // power: 12V adapter -> buck -> ESP32 VIN and relay VCC; 12V -> relay COM
+  wire(V(-4.3, 0.2, -2.6), V(-2.75, 0.1, -2.95), 'power', 0.3);
+  wire(V(-2.4, 0.1, -2.75), V(-2.4, 0.12, -2.5), 'power', 0.15);
+  wire(V(-2.05, 0.1, -2.95), V(-1.55, 0.12, -2.5), 'power', 0.2);
+  wire(V(-4.3, 0.25, -2.5), V(-1.4, 0.3, -2.45), 'load', 0.7);
+  // control: ESP32 GPIO 16/17/18/19 -> relay IN1..IN4
+  for (let k = 0; k < 4; k++) wire(V(-1.85, 0.12, -2.38 + k * 0.12), relayIn(k), 'control', 0.12 + k * 0.03);
+  // load: relay outputs -> 3 valves and the pump
+  valves.forEach((v, k) => wire(relayOut(k), V(POT_X[k] - 0.55, 0.52, PIPE_Z - 0.12), 'load', 0.9 + k * 0.15));
+  wire(relayOut(3), V(-2.9, 0.62, PIPE_Z), 'load', 0.8);
+  // sensors: soil AO -> GPIO 34/35/32, DHT11 data -> GPIO 4
+  POT_X.forEach((_, i) => wire(V(-2.75 + i * 0.2, 0.12, -1.92), sensorTop(i), 'sensor', 1.2 + i * 0.2));
+  wire(V(-2.95, 0.12, -2.2), V(-3.5, 0.3, -2.15), 'sensor', 0.25);
+
   // ---------- water drops along the pipes ----------
   const DROPS = 18;
   const dropGeo = new SphereGeometry(0.075, 8, 6);
@@ -315,26 +397,46 @@ export function mountFarm3D(root) {
     const m = new InstancedMesh(dropGeo, dropMat, DROPS + 8);
     m.visible = false;
     scene.add(m);
-    return { mesh: m, t: 0, on: false };
+    return { mesh: m, t: 0 };
   });
   const tmp = new Object3D();
 
-  // ---------- weather: cloud + rain ----------
-  const cloud = new Group();
+  // ---------- sky: sun, moon, stars, clouds, rain ----------
+  const sunDisc = new Mesh(new SphereGeometry(0.9, 24, 16), new MeshBasicMaterial({ color: '#ffd76a', fog: false }));
+  const moonDisc = new Mesh(new SphereGeometry(0.6, 24, 16), new MeshBasicMaterial({ color: '#e6ecff', fog: false }));
+  scene.add(sunDisc, moonDisc);
+  const STARS = 320;
+  const starPos = new Float32Array(STARS * 3);
+  for (let k = 0; k < STARS; k++) {
+    const a = Math.random() * Math.PI * 2, el = 0.15 + Math.random() * 1.2, r = 30;
+    starPos[k * 3] = Math.cos(a) * Math.cos(el) * r;
+    starPos[k * 3 + 1] = Math.sin(el) * r;
+    starPos[k * 3 + 2] = Math.sin(a) * Math.cos(el) * r;
+  }
+  const starGeo = new BufferGeometry();
+  starGeo.setAttribute('position', new Float32BufferAttribute(starPos, 3));
+  const stars = new Points(starGeo, new PointsMaterial({ color: '#ffffff', size: 0.16, transparent: true, opacity: 0, fog: false }));
+  scene.add(stars);
+
   const cloudMat = mat('#f4f7f9', { roughness: 1 });
-  [[0, 0, 0, 1], [0.9, -0.1, 0.2, 0.75], [-0.9, -0.15, 0, 0.7], [0.3, 0.35, -0.2, 0.7], [-0.4, 0.3, 0.3, 0.6]].forEach(([x, y, z, r]) => {
-    const s = new Mesh(new SphereGeometry(r, 16, 12), cloudMat);
-    s.position.set(x, y, z); cloud.add(s);
-  });
-  cloud.position.set(2.2, 6.2, -0.5);
-  cloud.visible = false;
-  scene.add(cloud);
-  const RAIN = 260;
+  const makeCloud = (x, y, z, s) => {
+    const c = new Group();
+    [[0, 0, 0, 1], [0.9, -0.1, 0.2, 0.75], [-0.9, -0.15, 0, 0.7], [0.3, 0.35, -0.2, 0.7], [-0.4, 0.3, 0.3, 0.6]].forEach(([cx, cy, cz, r]) => {
+      const m = new Mesh(new SphereGeometry(r, 16, 12), cloudMat);
+      m.position.set(cx, cy, cz); c.add(m);
+    });
+    c.position.set(x, y, z); c.scale.setScalar(s); c.visible = false;
+    scene.add(c);
+    return c;
+  };
+  const cloud = makeCloud(2.2, 6.2, -0.5, 1);
+  const cloud2 = makeCloud(-2.5, 6.8, -1.5, 0.8);
+  const RAIN = 320;
   const rainPos = new Float32Array(RAIN * 3);
   for (let k = 0; k < RAIN; k++) {
-    rainPos[k * 3] = 2.2 + (Math.random() - 0.5) * 9;
+    rainPos[k * 3] = 0.5 + (Math.random() - 0.5) * 12;
     rainPos[k * 3 + 1] = Math.random() * 6;
-    rainPos[k * 3 + 2] = -0.5 + (Math.random() - 0.5) * 5;
+    rainPos[k * 3 + 2] = -0.8 + (Math.random() - 0.5) * 5.5;
   }
   const rainGeo = new BufferGeometry();
   rainGeo.setAttribute('position', new Float32BufferAttribute(rainPos, 3));
@@ -352,28 +454,78 @@ export function mountFarm3D(root) {
     labelBox.appendChild(el);
     return el;
   });
-  const PARTS = [
-    ['Water tank', new Vector3(-4.6, 2.8, 0)], ['12V pump', new Vector3(-2.9, 0.95, PIPE_Z)],
-    ['Solenoid valves', new Vector3(POT_X[1] - 0.55, 1.05, PIPE_Z)], ['ESP32 + relay', new Vector3(-1.6, 0.7, -2.2)],
-    ['DHT11', new Vector3(-3.5, 0.85, -2.2)], ['Soil sensor', new Vector3(POT_X[2] - 0.45, 1.75, -0.35)],
-  ].map(([text, pos]) => {
+  const makeTag = (text, cls) => {
     const el = document.createElement('div');
-    el.className = 'f3-part';
+    el.className = cls;
     el.textContent = text;
     labelBox.appendChild(el);
-    return { el, pos };
-  });
+    return el;
+  };
+  // part names follow their object, so they move in the exploded view
+  const PARTS = [
+    ['Water tank', tank, V(0, 2.8, 0)], ['12V pump', pump, V(0, 0.62, 0)],
+    ['Solenoid valve', valves[1].group, V(0, 0.75, 0)], ['ESP32', elec, V(0, 0.45, 0)],
+    ['Relay board', relay, V(0, 0.55, 0)], ['DHT11', dht, V(0, 0.8, 0)],
+    ['Buck converter', buck, V(0, 0.35, 0)], ['12V adapter', adapter, V(0, 0.6, 0)],
+    ['Soil sensor', pots[2].sensor, V(0, 1.75, 0)], ['Pipes', pipes, V(POT_X[0] + 1.2, PIPE_Y + 0.3, PIPE_Z)],
+  ].map(([text, obj, off]) => ({ el: makeTag(text, 'f3-part'), obj, off }));
+  const PINS = [
+    ...POT_X.map((x, i) => [`GPIO ${SOIL_PINS[i]}`, V(x - 0.45, 1.95, -0.35)]),
+    [`DHT11 · GPIO ${DHT_PIN}`, V(-3.5, 1.35, -2.15)],
+    ['ESP32', V(-2.4, 0.55, -2.2)],
+    [`Relay IN1-IN4 ← GPIO ${VALVE_PINS.join('/')}/${PUMP_PIN}`, V(-0.6, 1.25, -2.3)],
+    ...POT_X.map((x, i) => [`Relay ${i + 1} → valve`, V(x - 0.55, 1.15, PIPE_Z)]),
+    ['Relay 4 → pump', V(-2.9, 1.15, PIPE_Z)],
+    ['12V adapter', V(-4.9, 0.5, -2.6)],
+  ].map(([text, pos]) => ({ el: makeTag(text, 'f3-pin'), pos }));
+
   let showParts = matchMedia('(min-width: 700px)').matches;
   const syncPartsBtn = () => { partsBtn.setAttribute('aria-pressed', String(showParts)); partsBtn.textContent = showParts ? 'Hide part names' : 'Show part names'; };
   syncPartsBtn();
   partsBtn.addEventListener('click', () => { showParts = !showParts; syncPartsBtn(); });
 
+  // ---------- view toggles: wiring, exploded ----------
+  let showWiring = false, exploded = false, explodeT = 0;
+  const syncViewBtns = () => {
+    wiringBtn.setAttribute('aria-pressed', String(showWiring));
+    wiringBtn.textContent = showWiring ? 'Hide wiring' : 'Show wiring';
+    explodeBtn.setAttribute('aria-pressed', String(exploded));
+    explodeBtn.textContent = exploded ? 'Put parts back' : 'Exploded view';
+    wireLegend.hidden = !showWiring;
+  };
+  syncViewBtns();
+  wiringBtn.addEventListener('click', () => {
+    showWiring = !showWiring;
+    if (showWiring) exploded = false;
+    syncViewBtns();
+    note.textContent = showWiring ? 'Wiring as in firmware/config.py. Keep the soil sensors on 3V3, not 5V.' : '';
+  });
+  explodeBtn.addEventListener('click', () => {
+    exploded = !exploded;
+    if (exploded) showWiring = false;
+    syncViewBtns();
+    note.textContent = exploded ? 'Every part of AquaPulse, pulled apart. Click "Put parts back" to rebuild it.' : '';
+  });
+
+  // ---------- sky mode: live time, or a preview ----------
+  let skyMode = 'live';
+  const syncSkyBtn = () => { skyBtn.textContent = SKY_TEXT[skyMode]; };
+  syncSkyBtn();
+  skyBtn.addEventListener('click', () => {
+    skyMode = SKY_MODES[(SKY_MODES.indexOf(skyMode) + 1) % SKY_MODES.length];
+    syncSkyBtn();
+    updateSky();
+  });
+
   // ---------- live data -> scene ----------
-  let zones = [], demoFlow = -1, demoUntil = 0, rainOn = false;
-  const view = new Vector3();
+  let zones = [], weather = null, demoFlow = -1, demoUntil = 0, wind = 0, lastState = null, compact = false;
+  const view = new Vector3(), wp = new Vector3();
 
   function apply(s) {
+    lastState = s;
     zones = (s && s.zones) || [];
+    weather = (s && s.weather) || null;
+    wind = weather ? Math.min(40, Number(weather.windKmh) || 0) : 0;
     pots.forEach((p, i) => {
       const z = zones[i];
       if (z && z.crop !== p.crop) buildPlant(p, z.crop);
@@ -386,20 +538,60 @@ export function mountFarm3D(root) {
       const lab = plantLabels[i];
       const st = statusOf(z);
       lab.querySelector('.f3-dot').style.background = STATUS_COLOR[st];
-      lab.querySelector('b').textContent = z ? z.name : `Plant ${i + 1}`;
-      lab.querySelector('.f3-val').textContent = !z || z.noData ? 'no data' : st === 'check_sensor' ? 'check sensor'
-        : `${soil === null ? '--' : Math.round(soil)}%${z.water ? ' · watering' : ''}`;
+      // small screens: short labels (P1 · 12%) so the 3 labels don't overlap
+      lab.querySelector('b').textContent = compact ? `P${i + 1}` : (z ? z.name : `Plant ${i + 1}`);
+      lab.querySelector('.f3-val').textContent = !z || z.noData ? (compact ? '--' : 'no data')
+        : st === 'check_sensor' ? (compact ? 'check' : 'check sensor')
+        : `${soil === null ? '--' : Math.round(soil)}%${z.water && !compact ? ' · watering' : ''}`;
+      lab.classList.toggle('compact', compact);
       lab.title = z && z.reason ? z.reason : '';
     });
-    const w = s && s.weather;
-    const chance = w ? Number(w.rainChanceNext6h) || 0 : 0;
-    cloud.visible = chance >= 30;
-    rainOn = chance >= 60;
-    rain.visible = rainOn && !reduceMotion;
     const online = s && (s.demo || (s.device && s.device.online));
     wifiLed.material.emissive.set(online ? '#2bd46b' : '#000');
     wifiLed.material.color.set(online ? '#2bd46b' : '#333');
+    updateSky();
   }
+
+  function updateSky() {
+    const now = new Date();
+    const chance = weather ? Number(weather.rainChanceNext6h) || 0 : 0;
+    const rainNow = weather ? Number(weather.rainNowMm) || 0 : 0;
+    let h = now.getHours() + now.getMinutes() / 60, cloudy = chance >= 30, raining = rainNow > 0 || chance >= 60;
+    if (skyMode === 'day') { h = 12; cloudy = false; raining = false; }
+    if (skyMode === 'night') { h = 23; cloudy = false; raining = false; }
+    if (skyMode === 'rain') { h = 14; cloudy = true; raining = true; }
+    const day = smooth(5.5, 7, h) * (1 - smooth(18, 19.5, h));
+    // the sun travels east -> west between 6:00 and 18:00; the moon at night
+    const a = MathUtils.clamp((h - 6) / 12, -0.15, 1.15) * Math.PI;
+    sunDisc.position.set(-Math.cos(a) * 18, Math.sin(a) * 14 + 1, -14);
+    sun.position.set(-Math.cos(a) * 8, Math.max(2, Math.sin(a) * 12), 6);
+    const ma = ((((h + 12) % 24) - 6) / 12) * Math.PI;
+    moonDisc.position.set(-Math.cos(ma) * 16, Math.max(3, Math.sin(ma) * 12 + 2), -14);
+    sunDisc.visible = day > 0.05 && !raining;
+    moonDisc.visible = day < 0.6 && !raining;
+    const bg = SKY.night.clone().lerp(SKY.day, day);
+    if (raining || cloudy) bg.lerp(SKY.rainNight.clone().lerp(SKY.rainDay, day), raining ? 0.75 : 0.35);
+    scene.background.copy(bg);
+    scene.fog.color.copy(bg);
+    canvasBox.parentElement.style.background = `#${bg.getHexString()}`;
+    hemi.intensity = 0.35 + 1.25 * day * (raining ? 0.75 : 1);
+    sun.intensity = 2.4 * day * (raining ? 0.35 : cloudy ? 0.7 : 1);
+    sun.castShadow = day > 0.2;
+    moonLight.intensity = 0.7 * (1 - day);
+    stars.material.opacity = (1 - day) * 0.9;
+    stars.visible = day < 0.95 && !raining;
+    cloud.visible = cloudy || raining;
+    cloud2.visible = raining;
+    cloudMat.color.set(raining ? '#aab4ba' : '#f4f7f9');
+    rain.visible = raining && !reduceMotion;
+    root.classList.toggle('f3-night', day < 0.4);
+    const clock = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const parts = skyMode === 'live'
+      ? [`Live sky · ${clock}`, day > 0.5 ? 'day' : 'night', weather ? `rain chance ${Math.round(chance)}%` : 'no forecast', raining ? 'raining' : '']
+      : [`Preview: ${skyMode}`, 'not the real weather'];
+    skyChip.textContent = parts.filter(Boolean).join(' · ');
+  }
+  setInterval(updateSky, 60000);
 
   function flowing(i) {
     if (demoFlow >= 0) return demoFlow === i;
@@ -409,6 +601,7 @@ export function mountFarm3D(root) {
 
   // ---------- demo animation (visual only) ----------
   playBtn.addEventListener('click', () => {
+    exploded = false; syncViewBtns();
     demoFlow = 0; demoUntil = performance.now() + 3500;
     note.textContent = 'Animation only: shows how water would flow to each plant. Nothing is sent to the ESP32.';
   });
@@ -446,6 +639,7 @@ export function mountFarm3D(root) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    if (compact !== (w < 560)) { compact = w < 560; apply(lastState); }
     if (!touched) { camera.position.copy(homePos()); controls.update(); }
   }
   new ResizeObserver(resize).observe(canvasBox);
@@ -466,6 +660,14 @@ export function mountFarm3D(root) {
     }
     controls.update();
 
+    // exploded view: ease every part between its home and its offset
+    const goal = exploded ? 1 : 0;
+    explodeT += (goal - explodeT) * (reduceMotion ? 1 : Math.min(1, dt * 4));
+    if (Math.abs(goal - explodeT) < 0.001) explodeT = goal;
+    const e = ease(explodeT);
+    explodable.forEach(([obj, off]) => obj.position.copy(obj.userData.home).addScaledVector(off, e));
+    wiring.visible = showWiring && explodeT === 0;
+
     let anyFlow = false;
     flows.forEach((f, i) => {
       const on = flowing(i);
@@ -473,8 +675,8 @@ export function mountFarm3D(root) {
       valves[i].ring.material.emissive.set(on ? '#22c36b' : '#000');
       valves[i].ring.material.color.set(on ? '#22c36b' : '#777');
       relayLeds[i].material.emissive.set(on ? '#ff3030' : '#000');
-      f.mesh.visible = on;
-      if (!on) return;
+      f.mesh.visible = on && explodeT === 0;
+      if (!f.mesh.visible) return;
       f.t = (f.t + dt * (reduceMotion ? 0.05 : 0.35)) % 1;
       for (let k = 0; k < DROPS; k++) {
         const u = (f.t + k / DROPS) % 1;
@@ -493,23 +695,25 @@ export function mountFarm3D(root) {
       f.mesh.instanceMatrix.needsUpdate = true;
     });
     relayLeds[3].material.emissive.set(anyFlow ? '#ff3030' : '#000');
-    pump.position.y = PIPE_Y + 0.02 + (anyFlow && !reduceMotion ? Math.sin(now / 25) * 0.012 : 0);
+    if (anyFlow && !reduceMotion && explodeT === 0) pump.position.y += Math.sin(now / 25) * 0.012;
     pumpCap.material.emissive.set(anyFlow ? '#5a0d0d' : '#000');
 
+    // plants: height follows health, sway follows the real wind speed
+    const sway = 0.015 + (wind / 40) * 0.07;
     pots.forEach(p => {
       const target = 0.72 + 0.28 * p.health;
       p.plant.scale.y += (target - p.plant.scale.y) * 0.05;
-      if (!reduceMotion) p.plant.rotation.z = Math.sin(now / 900 + p.group.position.x) * 0.025;
+      if (!reduceMotion) p.plant.rotation.z = Math.sin(now / (900 - wind * 12) + p.group.position.x) * sway;
     });
 
     if (rain.visible) {
-      const a = rain.geometry.attributes.position;
+      const ra = rain.geometry.attributes.position;
       for (let k = 0; k < RAIN; k++) {
-        let y = a.getY(k) - dt * 6;
+        let y = ra.getY(k) - dt * 6;
         if (y < 0) y = 6;
-        a.setY(k, y);
+        ra.setY(k, y);
       }
-      a.needsUpdate = true;
+      ra.needsUpdate = true;
     }
 
     renderer.render(scene, camera);
@@ -521,8 +725,16 @@ export function mountFarm3D(root) {
       el.style.display = ok ? '' : 'none';
       if (ok) el.style.transform = `translate(-50%,-100%) translate(${(view.x * 0.5 + 0.5) * w}px,${(-view.y * 0.5 + 0.5) * h}px)`;
     };
-    pots.forEach((p, i) => place(plantLabels[i], new Vector3(POT_X[i], 1.25 + 2.5 * p.plant.scale.y, 0), true));
-    PARTS.forEach(pt => place(pt.el, pt.pos, showParts));
+    pots.forEach((p, i) => {
+      p.plant.getWorldPosition(wp);
+      wp.y += 0.1 + 2.5 * p.plant.scale.y;
+      place(plantLabels[i], wp, explodeT < 0.5);
+    });
+    PARTS.forEach(pt => {
+      pt.obj.getWorldPosition(wp);
+      place(pt.el, wp.add(pt.off), (showParts && !wiring.visible) || explodeT > 0.5);
+    });
+    PINS.forEach(pt => place(pt.el, pt.pos, wiring.visible));
 
     raf = requestAnimationFrame(frame);
   }
@@ -530,7 +742,7 @@ export function mountFarm3D(root) {
   new IntersectionObserver(es => { visible = es[0].isIntersecting; wake(); }, { threshold: 0.05 }).observe(root);
   document.addEventListener('visibilitychange', wake);
 
-  window.addEventListener('aquapulse:state', e => apply(e.detail));
+  window.addEventListener('aquapulse:state', ev => apply(ev.detail));
   apply(window.AquaPulse && window.AquaPulse.state);
   root.classList.add('f3-ready');
   return { apply };

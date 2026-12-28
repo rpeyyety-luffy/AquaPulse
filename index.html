@@ -23,6 +23,19 @@
 </header>
 
 <main>
+  <section class="hero" aria-labelledby="heroTitle">
+    <div class="hero-text">
+      <p class="hero-kicker">Smart self-irrigation · EDI project</p>
+      <h1 id="heroTitle">Every plant gets water <span>only when it needs it.</span></h1>
+      <p class="hero-sub">An ESP32 reads 3 soil sensors and a DHT11. Our server checks the weather forecast and our AI model, then tells each valve when to open.</p>
+      <div class="hero-actions">
+        <a class="btn primary small" href="#farm3d">See the 3D setup</a>
+        <a class="btn ghost small" href="#plants">Live readings</a>
+      </div>
+    </div>
+    <div class="hero-3d" id="hero3d" title="Drag to turn"></div>
+  </section>
+
   <div class="banner demo" id="demoBanner" hidden>
     <span class="icon" aria-hidden="true">🧪</span>
     <div><b>DEMO MODE: simulated sensor data</b>These readings are made up. The weather, AI model and watering rules are real. Nothing is saved and no water is used.</div>
@@ -55,10 +68,13 @@
     <div class="f3-head">
       <div>
         <h2 id="f3Title">3D view of our setup</h2>
-        <p class="sub">A live 3D model: soil colour, plant health and the labels follow the real readings. Blue drops flow when a plant is being watered. Drag to turn, scroll or pinch to zoom, tap a pot to open its card.</p>
+        <p class="sub">A live 3D model: soil colour, plant health and the labels follow the real readings. Blue drops flow when a plant is being watered, and the sky follows the real time and weather. Try the wiring and exploded views. Drag to turn, scroll or pinch to zoom, tap a pot to open its card.</p>
       </div>
       <div class="f3-tools">
         <button class="btn primary small" type="button" data-f3="play">▶ Play watering animation</button>
+        <button class="btn ghost small" type="button" data-f3="wiring" aria-pressed="false">Show wiring</button>
+        <button class="btn ghost small" type="button" data-f3="explode" aria-pressed="false">Exploded view</button>
+        <button class="btn ghost small" type="button" data-f3="sky">Sky: live time</button>
         <button class="btn ghost small" type="button" data-f3="parts" aria-pressed="false">Show part names</button>
         <button class="btn ghost small" type="button" data-f3="reset">Reset view</button>
       </div>
@@ -67,6 +83,13 @@
       <div class="f3-canvas"></div>
       <div class="f3-labels"></div>
       <div class="f3-loading">Loading 3D view…</div>
+      <div class="f3-sky" aria-live="off"></div>
+      <div class="f3-wire-legend" hidden>
+        <span><i style="background:#e04545"></i>Power (12V in, 5V from buck)</span>
+        <span><i style="background:#f08a24"></i>12V to valves and pump (through relays)</span>
+        <span><i style="background:#f2c94c"></i>Control: GPIO 16/17/18/19 → relay IN1-IN4</span>
+        <span><i style="background:#3bb273"></i>Sensors: soil GPIO 34/35/32, DHT11 GPIO 4</span>
+      </div>
     </div>
     <div class="f3-legend">
       <span><i style="background:#2fa36b"></i>OK</span><span><i style="background:#2d7fc4"></i>Watering</span>

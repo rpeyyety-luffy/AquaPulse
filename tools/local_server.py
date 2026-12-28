@@ -26,7 +26,7 @@ from backend.web import run_endpoint  # noqa: E402
 
 PORT = int(os.environ.get("PORT") or 3000)
 STATIC_OK = {".html", ".csv", ".css", ".png", ".jpg", ".svg", ".ico", ".webmanifest", ".json"}
-BROWSER_JS = {"app.js", "chat.js", "sw.js", "farm3d.js", "vendor/three-bundle.js"}  # browser scripts only
+BROWSER_JS = {"app.js", "chat.js", "sw.js", "farm3d.js", "hero3d.js", "vendor/three-bundle.js"}  # browser scripts only
 BLOCKED_DIRS = ("backend/", "api/", "tools/", "tests/", "firmware/", "supabase/")
 TYPES = {".webmanifest": "application/manifest+json", ".js": "text/javascript; charset=utf-8",
          ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}

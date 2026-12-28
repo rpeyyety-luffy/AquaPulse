@@ -150,3 +150,28 @@ dialog::backdrop{background:#0b201a99}
 .card.flash{animation:flash 1.4s ease}
 @keyframes flash{0%,40%{box-shadow:0 0 0 4px #2d7fc4aa}100%{box-shadow:0 4px 18px #163b240d}}
 @media (max-width:640px){.f3-stage{height:340px}}
+
+/* hero */
+.hero{display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:8px;margin:0 0 14px;padding:22px 24px;border-radius:20px;
+  background:radial-gradient(circle at 78% 45%,#1f6b4f 0,#0f3a2b 45%,#0b201a 100%);color:#eafff3;overflow:hidden}
+.hero-kicker{margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#7be0ae}
+.hero h1{margin:0;font-size:clamp(24px,3.4vw,38px);line-height:1.12;letter-spacing:-.02em}
+.hero h1 span{color:#7be0ae}
+.hero-sub{margin:10px 0 14px;color:#bfe0cf;max-width:520px}
+.hero-actions{display:flex;gap:8px;flex-wrap:wrap}
+.hero-actions .btn{text-decoration:none;display:inline-flex;align-items:center}
+.hero-3d{height:300px;position:relative;cursor:grab}
+.hero-3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+@media (max-width:760px){.hero{grid-template-columns:1fr;padding:18px}.hero-3d{height:230px;order:-1}}
+
+/* 3D view extras */
+.f3-sky{position:absolute;left:10px;top:10px;font-size:11px;font-weight:700;background:#ffffffd9;color:#14241f;border-radius:999px;padding:3px 10px;pointer-events:none}
+.f3-wire-legend{position:absolute;left:10px;bottom:10px;display:flex;flex-direction:column;gap:2px;font-size:11px;background:#ffffffe6;color:#14241f;border-radius:10px;padding:6px 10px;pointer-events:none;max-width:calc(100% - 20px)}
+.f3-wire-legend i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.f3-pin{position:absolute;left:0;top:0;font-size:10.5px;font-weight:800;color:#fff;background:#14241fd9;border-radius:6px;padding:1px 6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.f3-tools .btn[aria-pressed="true"]{background:var(--green);color:#fff}
+.f3-night .f3-part{background:#0f1b2dcc;color:#e6f0ff}
+@media (max-width:640px){.f3-wire-legend{font-size:10px}.f3-stage{height:380px}.f3-label{font-size:11px;padding:2px 7px 2px 6px;gap:4px}.f3-val{font-size:10px}.f3-pin,.f3-part{font-size:9.5px}}
+.f3-label.compact{flex-direction:row}
+.f3-label.compact .f3-txt{display:flex;gap:4px;align-items:baseline}
+.f3-label.compact .f3-val{display:inline}

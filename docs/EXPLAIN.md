@@ -91,8 +91,22 @@ the ESP32 with the relay board, and the DHT11. It uses the **same data as the pl
 - when the server says "water", blue drops flow from the tank through the pump and the valve
   to that pot, the valve lights green and the relay LED turns red
 - a cloud appears at 30%+ rain chance, and rain falls at 60%+
-"Play watering animation" is only an animation: nothing is sent to the ESP32. The 3D view
-never talks to the server. Drag to turn it, and tap a pot to jump to its card.
+- the plants sway more when the real wind is stronger
+
+Buttons on the 3D view:
+- **Play watering animation**: water flows to each plant in turn. Only an animation, nothing
+  is sent to the ESP32.
+- **Show wiring**: coloured wires with the real pin numbers from `firmware/config.py`
+  (red = power, orange = 12V to valves and pump through the relays, yellow = GPIO 16/17/18/19
+  to relay IN1-IN4, green = soil sensors on GPIO 34/35/32 and the DHT11 on GPIO 4).
+- **Exploded view**: every part floats apart with its name, then "Put parts back".
+- **Sky**: "live time" follows the real clock (sun in the day, moon and stars at night) and the
+  forecast (cloud at 30%+ rain chance, rain at 60%+ or when it is raining now). Day, night and
+  rain are previews, and the label says "not the real weather".
+
+At the top of the page there is also a turning 3D pot with a water drop. It is decoration
+only and shows no data. The 3D files never talk to the server. Drag to turn them, and tap a
+pot to jump to its card.
 
 ## Talk to your plant
 

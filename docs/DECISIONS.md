@@ -187,3 +187,7 @@ picks the simple, safe option. Change any of them later if you disagree.
 54. **The 3D view is display-only:** it reads the same status as the cards and never calls the
     server, so it can't water. It loads only when scrolled near, pauses when off-screen, and
     respects "reduce motion". The plant models are built in code (no downloaded 3D files).
+55. **Wiring view pins are tested against `firmware/config.example.py`**, so the 3D wiring
+    can't show different pins from the real firmware.
+56. **The sky uses the browser's clock** for day and night, and the forecast for clouds and rain.
+    The day/night/rain buttons are clearly labelled previews, never shown as real weather.
